@@ -1,0 +1,36 @@
+<section class="panel">
+  <h2>Catálogo y políticas de credenciales</h2>
+  <p class="message" role="status"><strong>BORRADOR NO PUBLICABLE.</strong> Las configuraciones no modifican Certify, Verify ni las credenciales emitidas.</p>
+  <p>Los cinco perfiles técnicos representan seis variantes funcionales. A y B comparten mDL, no su autorización ni su ciclo de vida.</p>
+  <label>Perfil<select [(ngModel)]="selected" (ngModelChange)="select()" [disabled]="busy">
+    <option *ngFor="let p of profiles" [value]="p.id">{{p.label}} — {{p.format}}</option>
+  </select></label>
+  <button type="button" class="secondary" (click)="reload()" [disabled]="busy || !selected">Recargar borrador</button>
+  <p *ngIf="error" class="message error" role="alert">{{error}}</p><p *ngIf="info" class="message" role="status">{{info}}</p>
+  <ng-container *ngIf="view as v">
+    <h3>{{v.profile.label}} · Versión {{historical ? historical.version : v.current.version}}</h3>
+    <p class="hint">{{v.profile.id}} · {{v.profile.format === 'vc+sd-jwt' ? 'Perfil SD-JWT' : (v.profile.docType || 'Sin docType aprobado para este perfil')}}. Los campos de Especial mDOC representan atributos fuente sin mapeo homologado.</p>
+    <p>Presencia en emisión y necesidad de divulgación en una solicitud son decisiones independientes. No se define todavía qué entidad podrá solicitarlos. Los campos de protocolo y firma no son editables.</p>
+    <p *ngIf="historical">Consulta histórica de solo lectura. <button type="button" class="secondary" (click)="back()">Volver a la última versión</button></p>
+    <div class="table-wrap"><table><thead><tr><th>Atributo</th><th>Presencia en emisión</th><th>Divulgación en solicitud</th></tr></thead><tbody>
+      <tr *ngFor="let f of v.profile.fields"><td>{{f.id}} <small *ngIf="f.minimumRequired">Mínimo mDL candidato</small></td><td>
+        <select [(ngModel)]="rules[f.id].presence" [attr.aria-label]="'Presencia '+f.id" [disabled]="busy || !!historical || f.minimumRequired">
+          <option value="UNDECIDED">Por definir</option><option value="REQUIRED">Obligatorio</option><option value="OPTIONAL">Opcional</option><option value="EXCLUDED">Excluir</option>
+        </select></td><td><select [(ngModel)]="rules[f.id].disclosure" [attr.aria-label]="'Divulgación '+f.id" [disabled]="busy || !!historical">
+          <option value="UNDECIDED">Por definir</option><option value="REQUIRED_IN_REQUEST">Requerida en solicitud</option><option value="OPTIONAL_IN_REQUEST">Opcional en solicitud</option><option value="NOT_ALLOWED">No permitir</option>
+        </select></td></tr>
+    </tbody></table></div>
+    <ng-container *ngIf="!historical"><label>Motivo de la nueva versión (10 a 300 caracteres, sin datos personales)<textarea [(ngModel)]="reason" maxlength="300" [disabled]="busy"></textarea></label>
+      <button type="button" (click)="save()" [disabled]="!canSave">Guardar nueva versión de borrador</button>
+      <p class="hint">No se permite exigir divulgación de un atributo opcional ni divulgar un atributo excluido. No hay acción de publicación.</p>
+    </ng-container>
+    <h3>Historial de versiones</h3>
+    <div class="table-wrap"><table><thead><tr><th>Versión</th><th>Fecha</th><th>Responsable (ID)</th><th>Motivo</th><th>Consulta</th></tr></thead><tbody>
+      <tr *ngFor="let d of history"><td>{{d.version}}</td><td>{{d.createdAt | date:'dd/MM/yyyy HH:mm'}}</td><td>{{d.createdBy}}</td><td>{{d.reason}}</td><td><button type="button" class="secondary" (click)="inspect(d)" [disabled]="busy">Ver versión</button></td></tr>
+    </tbody></table></div><p *ngIf="!history.length">Sin versiones guardadas.</p>
+    <button *ngIf="hasMore" type="button" class="secondary" (click)="more()" [disabled]="busy">Cargar versiones anteriores</button>
+  </ng-container>
+</section>
+
+<button type="button" class="secondary" (click)="showPolicies=!showPolicies">{{showPolicies?'Cerrar políticas por entidad':'Abrir políticas por entidad'}}</button>
+<mtc-governance-requests *ngIf="showPolicies"></mtc-governance-requests>

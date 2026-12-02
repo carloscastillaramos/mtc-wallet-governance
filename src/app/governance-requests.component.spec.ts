@@ -1,0 +1,15 @@
+import {TestBed} from '@angular/core/testing';
+import {GovernanceRequestsComponent} from './governance-requests.component';
+import {PortalApi} from './portal-api';
+import {GovernanceView} from './governance-model';
+import {Policy} from './governance-request-model';
+describe('RC139: políticas y revisión',()=>{
+ const profile='MTCDrivingLicenseACredential_SD_JWT';
+ const v:GovernanceView={profile:{id:profile,label:'A',format:'vc+sd-jwt',docType:null,fields:[{id:'licenseNumber',minimumRequired:false},{id:'name',minimumRequired:false}]},state:'DRAFT_NOT_PUBLISHABLE',current:{version:1,rules:{licenseNumber:{presence:'REQUIRED',disclosure:'REQUIRED_IN_REQUEST'},name:{presence:'OPTIONAL',disclosure:'OPTIONAL_IN_REQUEST'}},reason:null,createdBy:null,createdAt:null}};
+ const p:Policy={id:'test-policy',entityId:'test-entity',variant:'SD_A',purpose:'CONTROL_VIAL',draftVersion:1,fields:{required:['licenseNumber'],optional:['name']},reason:'Propuesta de prueba',createdBy:'author',createdAt:'2026-12-02T00:00:00Z',state:'PENDING_REVIEW',decidedBy:null,decisionReason:null,decidedAt:null};
+ async function setup(){const api={policyEntities:jasmine.createSpy().and.resolveTo([{id:p.entityId,code:'TEST',name:'Prueba'}]),policies:jasmine.createSpy().and.resolveTo([p]),governanceMetrics:jasmine.createSpy().and.resolveTo({scope:'PROVIDER_ONLY',issuance:'NOT_CONNECTED'}),me:jasmine.createSpy().and.resolveTo({id:'reviewer',roles:['SUPER_ADMIN']}),governanceCurrent:jasmine.createSpy().and.resolveTo(v),policySubmit:jasmine.createSpy().and.resolveTo(p),policyReview:jasmine.createSpy().and.resolveTo(p),policySimulate:jasmine.createSpy().and.resolveTo({state:'SIMULATION_ONLY',attributes:['licenseNumber']})};await TestBed.configureTestingModule({imports:[GovernanceRequestsComponent],providers:[{provide:PortalApi,useValue:api}]}).compileComponents();const f=TestBed.createComponent(GovernanceRequestsComponent);f.detectChanges();await f.whenStable();f.detectChanges();return {f,c:f.componentInstance,api};}
+ afterEach(()=>TestBed.resetTestingModule());
+ it('envía solo los campos seleccionados y la versión base',async()=>{const {c,api}=await setup();spyOn(window,'confirm').and.returnValue(true);c.reason='RC139 propuesta prueba';c.selected['name']=true;await c.submit();expect(api.policySubmit).toHaveBeenCalledWith({entityId:p.entityId,variant:'SD_A',purpose:'CONTROL_VIAL',draftVersion:1,fields:{required:['licenseNumber'],optional:['name']},reason:'RC139 propuesta prueba'});});
+ it('no admite autoaprobación y simula solo opcionales consentidos',async()=>{const {c,api}=await setup();c.inspect(p);c.decisionReason='RC139 revisión prueba';expect(c.canReview).toBeTrue();c.actor={id:'author',issuer:'test',subject:'test',roles:['SUPER_ADMIN']};expect(c.canReview).toBeFalse();await c.review('APPROVED_NOT_PUBLISHED');expect(api.policyReview).not.toHaveBeenCalled();await c.simulate();expect(api.policySimulate).toHaveBeenCalledWith(p.id,[]);expect(c.simulation).toEqual(['licenseNumber']);});
+ it('distingue métricas no conectadas',async()=>{const {f}=await setup();expect(f.nativeElement.textContent).toContain('No integrado');});
+});

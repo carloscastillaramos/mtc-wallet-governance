@@ -1,0 +1,1 @@
+{"issuer":"https://cognito-idp.REGION.amazonaws.com/REGION_POOL","clientId":"COGNITO_PORTAL_APP_CLIENT_PUBLIC","apiBase":"https://provider.ejemplo.gob.pe","authOrigin":""}

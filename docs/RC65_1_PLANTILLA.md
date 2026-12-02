@@ -1,0 +1,7 @@
+# rc65.1 — Plantilla de altas masivas (portal 0.4.2)
+
+En Importación Excel, dentro del formulario de registro y antes de seleccionar el archivo, se ofrece el enlace de descarga de `plantilla_verificadores_mtc.xlsx`. Es un recurso estático local incluido en ambas compilaciones; no contiene registros, datos personales ni tokens. El enlace se muestra a operadores con permiso de registro, al igual que el formulario existente. No se cambia el contrato ni el RBAC del backend.
+
+La plantilla contiene una sola hoja con encabezados exactos `DNI`, `CODIGO_INSTITUCIONAL`, `UNIDAD`, `VIGENCIA_HASTA`. Antes de escribir, seleccionar las columnas A:D y aplicar formato Texto; no convertir el DNI a número ni la fecha a tipo fecha Excel. Fecha ISO AAAA-MM-DD, posterior al día actual UTC y hasta dos años. DNI de ocho dígitos. Código de 1 a 64 caracteres alfanuméricos o `_.-`; unidad de hasta 120 caracteres. De 1 a 500 filas consecutivas, sin filas vacías, fórmulas ni columnas extras; máximo 1 MiB. El archivo sin completar no es un lote válido. Provider valida y conserva el lote pendiente; la aprobación aplica las altas.
+
+Validación: `npm test` (27 casos esperados), `npm run build`, `npm run build:lab`. Verificar en navegador el enlace, el archivo descargado y la ausencia del control en otros módulos. La carga de una plantilla rellenada y su aprobación forman parte de la aceptación funcional pendiente.

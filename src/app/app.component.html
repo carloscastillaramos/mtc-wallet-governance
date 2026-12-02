@@ -1,0 +1,305 @@
+<header>
+  <div><strong>BILLETERA DIGITAL MTC</strong><small>Gobernanza y verificadores · v0.7.0</small></div>
+  <span>{{api.lab ? "LAB LOCAL · Datos sintéticos" : "Solo personal MTC"}}</span>
+</header>
+<main [class.authenticated]="api.loggedIn() && operator">
+  <section class="intro" *ngIf="!operator">
+    <h1>Gobernanza, enrolamiento y revocación</h1>
+    <p>Flujo de doble etapa: registro de solicitudes y aprobación con persistencia de cambios.</p>
+  </section>
+  <p class="message error" *ngIf="error && !operator" role="alert">{{error}}</p>
+  <p class="message" *ngIf="info && !operator" role="status">{{info}}</p>
+  <section class="panel login-panel" *ngIf="!initializing && !api.loggedIn()">
+    <h2>Acceso institucional</h2>
+    <p>Solo personal autorizado del MTC; ninguna entidad externa puede operar este portal.</p>
+    <button *ngIf="!api.lab" [disabled]="!api.config || busy" (click)="api.login()">Ingresar con identidad institucional</button>
+    <form *ngIf="api.lab" (ngSubmit)="loginLab()" class="login-form">
+      <p class="hint">Usuarios sintéticos. Abre «Credenciales LAB» en la consola para consultar las contraseñas de esta sesión.</p>
+      <label for="lab-user">Usuario</label>
+      <input id="lab-user" name="username" [(ngModel)]="labUser" required autocomplete="username" [disabled]="busy" placeholder="registrador, aprobador, ambos o super-admin">
+      <label for="lab-password">Contraseña</label>
+      <input id="lab-password" name="password" type="password" [(ngModel)]="labPassword" required autocomplete="current-password" [disabled]="busy">
+      <button type="submit" [disabled]="busy || !labUser.trim() || !labPassword">{{busy ? 'Ingresando…' : 'Iniciar sesión'}}</button>
+    </form>
+  </section>
+  <section class="panel" *ngIf="!initializing && api.loggedIn() && !operator">
+    <h2>Acceso institucional no habilitado</h2>
+    <p>La identidad fue autenticada, pero no se encontró un operador MTC activo y autorizado para este portal.
+       Solicita al SUPER_ADMIN la asignación del rol correspondiente.</p>
+    <button class="secondary" (click)="logout()" [disabled]="busy">Cerrar sesión y cambiar de cuenta</button>
+  </section>
+  <ng-container *ngIf="api.loggedIn() && operator">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="nav-title">Gestión institucional</div>
+        <nav aria-label="Módulos del portal">
+          <button *ngFor="let view of visibleTabs" type="button" [class.selected]="tab === view.id"
+            [attr.aria-current]="tab === view.id ? 'page' : null" (click)="navigate(view.id)" [disabled]="busy">
+            <span>{{view.label}}</span><span class="nav-count" *ngIf="view.id === 'requests' && pendingCount">{{pendingCount}}</span>
+          </button>
+        </nav>
+        <div class="account"><small>Sesión activa</small><strong>{{operator.subject}}</strong><p>{{roleLabel()}}</p><p *ngIf="api.lab">Renovación automática · JWT {{api.secondsRemaining}} s</p>
+          <button class="secondary" (click)="logout()" [disabled]="busy">Cerrar sesión</button>
+        </div>
+      </aside>
+      <div class="workspace-content">
+        <section class="page-heading">
+          <div><p class="eyebrow">Gestión institucional / {{currentSection.label}}</p><h1>{{currentSection.label}}</h1><p>{{currentSection.description}}</p></div>
+          <button class="secondary" (click)="refresh()" [disabled]="busy">Actualizar datos</button>
+        </section>
+        <section class="context" *ngIf="canMesa() && tab !== 'governance' && tab !== 'operators' && tab !== 'requests'">
+          <label>Entidad de trabajo<select [(ngModel)]="entity" (change)="selectEntity()" [disabled]="busy">
+            <option *ngFor="let e of entities" [value]="e.code">{{e.code}} — {{e.name}}</option>
+          </select></label>
+          <span class="hint">Padrón, altas, importación y vínculos de esta entidad.</span>
+        </section>
+        <p class="message error" *ngIf="error" role="alert">{{error}}</p>
+        <p class="message" *ngIf="info" role="status">{{info}}</p>
+        <section *ngIf="show('overview')" aria-label="Resumen">
+          <div class="metrics" *ngIf="canMesa()"><div>Entidades disponibles <strong>{{entities.length}}</strong></div><div>Verificadores de la entidad <strong>{{grants.length}}</strong></div><div>Solicitudes pendientes (todas) <strong>{{pendingCount}}</strong></div></div>
+          <section class="panel"><h2>Accesos de trabajo</h2><p class="hint">Selecciona una operación. El registro y la aprobación son etapas independientes; Provider valida los permisos.</p>
+            <div class="module-grid"><button type="button" class="module-card" *ngFor="let view of visibleTabs.slice(1)" (click)="navigate(view.id)" [disabled]="busy"><strong>{{view.label}}</strong><span>{{view.description}}</span><span class="module-link">Abrir módulo →</span></button></div>
+          </section>
+        </section>
+    <mtc-governance *ngIf="show('governance')"></mtc-governance>
+    <section class="panel" *ngIf="show('requests')">
+      <div class="bar"><h2>Solicitudes registradas y bandeja de aprobación</h2><button class="secondary" (click)="refresh()" [disabled]="busy">Actualizar</button></div>
+      <p class="hint">Solicitudes de todas las entidades MTC, incluidas revocaciones globales. Aprobar ejecuta y persiste el cambio; rechazar mantiene intacto el padrón.</p>
+      <div class="filters">
+        <label>Estado<select [(ngModel)]="requestStatus" (ngModelChange)="resetRequestPage()" [disabled]="busy"><option value="PENDING">Pendientes</option><option value="APPROVED">Aprobadas</option><option value="REJECTED">Rechazadas</option><option value="ALL">Todos los estados</option></select></label>
+        <label>Entidad<select [(ngModel)]="requestEntity" (ngModelChange)="resetRequestPage()" [disabled]="busy"><option value="ALL">Todas las entidades</option><option value="GLOBAL">Revocaciones globales</option><option *ngFor="let e of entities" [value]="e.code">{{e.code}} — {{e.name}}</option></select></label>
+      </div>
+      <label *ngIf="canApprove()">Motivo para rechazo (obligatorio al rechazar)
+        <input [(ngModel)]="decisionReason" maxlength="300" autocomplete="off" placeholder="Fundamento de rechazo">
+      </label>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Registro</th><th>Entidad</th><th>Operación</th><th>Destino</th><th>Registrado por</th><th>Estado</th><th>Decisión</th></tr></thead>
+        <tbody><tr *ngFor="let r of requestRows" [attr.data-request-id]="r.id">
+          <td>{{r.requestedAt | date:'dd/MM HH:mm'}}</td>
+          <td>{{r.entityCode || 'GLOBAL'}}</td>
+          <td>{{r.action}}</td>
+          <td>{{r.resourceId ? (r.resourceId.slice(0,8) + '…') : 'Nueva alta'}}</td>
+          <td>{{r.requestedBy}}</td>
+          <td><strong>{{r.status}}</strong><small *ngIf="r.decidedBy">Por {{r.decidedBy}}</small></td>
+          <td><ng-container *ngIf="r.status === 'PENDING' && canDecide(r)">
+            <button (click)="approveRequest(r)" [disabled]="busy">Aprobar y aplicar</button>
+            <button class="danger" (click)="rejectRequest(r)" [disabled]="busy || !decisionReason.trim()">Rechazar</button>
+          </ng-container><span *ngIf="r.status !== 'PENDING'">Decidida</span>
+          <span *ngIf="r.status === 'PENDING' && !canDecide(r)">{{r.action === "INSTALLATION_REVOKE" ? "Reservada SUPER_ADMIN" : "Sin permiso de aprobación"}}</span></td>
+        </tr></tbody>
+      </table></div>
+      <p *ngIf="!filteredRequests.length" class="hint">No hay solicitudes para los filtros seleccionados.</p>
+      <div class="pagination"><span>{{filteredRequests.length}} de {{requests.length}} solicitudes recibidas · Página {{requestPage}} de {{requestPageCount}}</span><div><button class="secondary" (click)="changeRequestPage(-1)" [disabled]="busy || requestPage <= 1">Anterior</button><button class="secondary" (click)="changeRequestPage(1)" [disabled]="busy || requestPage >= requestPageCount">Siguiente</button></div></div>
+    </section>
+
+    <section class="panel" *ngIf="show('grants')">
+      <h2>Verificadores vigentes y antecedentes</h2>
+      <div class="table-wrap"><table><thead><tr>
+        <th>Identificador</th><th>Código</th><th>Unidad</th><th>Estado</th><th>Vigencia</th><th>Acción</th>
+      </tr></thead><tbody><tr *ngFor="let g of grants">
+        <td>{{g.id.slice(0,8)}}…</td><td>{{g.institutionalCode}}</td>
+        <td>{{g.unit || '—'}}</td><td>{{g.status}}</td><td>{{g.validUntil | date:'dd/MM/yyyy'}}</td>
+        <td><button class="link" *ngIf="canRegister() && g.status !== 'REVOKED'"
+          (click)="revoke(g)" [disabled]="busy || !reason.trim()">Solicitar revocación</button></td>
+      </tr></tbody></table></div>
+      <p *ngIf="!grants.length">No hay verificadores registrados para esta entidad.</p>
+      <label *ngIf="canRegister()">Motivo de la solicitud de revocación
+        <input [(ngModel)]="reason" maxlength="300" autocomplete="off" placeholder="Motivo obligatorio">
+      </label>
+      <p class="hint">Solicitar revocación no cambia el estado vigente hasta que un aprobador la aplique.</p>
+    </section>
+
+    <div class="form-area" *ngIf="canRegister() && (show('newGrant') || show('imports'))">
+      <section class="panel" *ngIf="show('newGrant')">
+        <h2>Registrar alta individual</h2>
+        <form (ngSubmit)="createGrant()">
+          <label>DNI<input [(ngModel)]="draft.dni" name="dni" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+          <label>Código institucional<input [(ngModel)]="draft.institutionalCode" name="code" maxlength="64"></label>
+          <label>Unidad<input [(ngModel)]="draft.unit" name="unit" maxlength="120"></label>
+          <label>Vigencia hasta<input type="date" [(ngModel)]="draft.validUntil" name="until"></label>
+          <button [disabled]="busy">Registrar solicitud de alta</button>
+        </form>
+        <p class="hint">El alta permanece pendiente; el DNI se almacena cifrado en Provider y no se expone en listados.</p>
+      </section>
+      <section class="panel" *ngIf="show('imports')">
+        <h2>Registrar padrón Excel</h2>
+        <div class="template-download">
+          <div><strong>1. Descarga y completa la plantilla</strong>
+            <p class="hint">Formato XLSX oficial para altas masivas de verificadores.</p></div>
+          <a class="download-template" href="plantillas/plantilla_verificadores_mtc.xlsx"
+             download="plantilla_verificadores_mtc.xlsx">Descargar plantilla Excel</a>
+        </div>
+        <p class="hint">Conserva una sola hoja y los cuatro encabezados. Antes de ingresar los datos, selecciona las columnas A:D y establece el formato Texto (incluida la fecha).</p>
+        <p class="hint">DNI: 8 dígitos; código institucional: hasta 64 caracteres; unidad: hasta 120 caracteres; vigencia: AAAA-MM-DD, posterior a hoy y no mayor a dos años. Completa las filas consecutivamente, sin filas vacías ni columnas adicionales.</p>
+        <label>2. Selecciona el archivo XLSX completado (máximo 500 registros y 1 MiB)
+          <input type="file" accept=".xlsx" (change)="upload($event)" [disabled]="busy">
+        </label>
+        <p class="hint">La carga valida y conserva el lote pendiente. Solo su aprobación aplica las altas.</p>
+      </section>
+    </div>
+
+    <section class="panel" *ngIf="show('imports')">
+      <h2>Lotes Excel recibidos ({{entity}})</h2>
+      <label *ngIf="canApprove() && tab === 'imports'">Motivo de rechazo<input [(ngModel)]="decisionReason" maxlength="300" autocomplete="off"></label>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lote</th><th>Filas</th><th>Aplicadas</th><th>Duplicadas</th><th>Estado</th><th>Decisión</th></tr></thead>
+        <tbody><tr *ngFor="let batch of batches" [attr.data-batch-id]="batch.id">
+          <td>{{batch.id.slice(0,8)}}…</td><td>{{batch.rows}}</td>
+          <td>{{batch.created}}</td><td>{{batch.duplicates}}</td><td>{{batch.status}}</td>
+          <td><ng-container *ngIf="canApprove() && batch.status === 'VALIDATED'">
+            <button (click)="applyImport(batch)" [disabled]="busy">Aprobar y aplicar</button>
+            <button class="danger" (click)="rejectImport(batch)" [disabled]="busy || !decisionReason.trim()">Rechazar</button>
+          </ng-container></td>
+        </tr></tbody></table></div>
+      <p class="hint" *ngIf="!batches.length">Sin lotes registrados.</p>
+    </section>
+
+    <section class="panel" *ngIf="show('devices')">
+      <h2>Inventario de dispositivos registrados</h2>
+      <p class="hint">Consulta de solo lectura. La acreditación del titular no concede por sí sola permisos de verificador.</p>
+      <label *ngIf="api.lab">Registro consultado
+        <select [ngModel]="deviceSynthetic" (ngModelChange)="selectDeviceSource($event)" [disabled]="busy">
+          <option [ngValue]="true">Android LAB (identidad sintética)</option>
+          <option [ngValue]="false">Instalaciones del padrón local (incluye fixtures)</option>
+        </select>
+      </label>
+      <label *ngIf="superAdmin()">Buscar por
+        <select [ngModel]="deviceDocumentMode" (ngModelChange)="setDeviceDocumentMode($event)" [disabled]="busy">
+          <option [ngValue]="false">Identificador de instalación o ejecución</option>
+          <option [ngValue]="true">Número de DNI exacto</option>
+        </select>
+      </label>
+      <label *ngIf="!deviceDocumentMode">{{deviceSynthetic ? 'UUID de ejecución LAB' : 'UUID, aplicación o código institucional exacto'}}
+        <input [(ngModel)]="deviceSearch" maxlength="64" autocomplete="off" (keyup.enter)="loadDevices(0)">
+      </label>
+      <label *ngIf="deviceDocumentMode">{{deviceSynthetic ? 'DNI sintético LAB' : 'DNI del titular acreditado'}}
+        <input [(ngModel)]="deviceDocument" maxlength="8" inputmode="numeric" pattern="[0-9]{8}" autocomplete="off" (keyup.enter)="loadDevices(0)">
+      </label>
+      <button (click)="loadDevices(0)" [disabled]="busy || (deviceDocumentMode && deviceDocument.length!==8)">Consultar dispositivos</button>
+      <p class="hint" *ngIf="deviceSynthetic">Cada fila representa un registro de clave de instalación LAB y muestra su última ejecución. No es una instalación institucional y no puede vincularse mediante los formularios del padrón.</p>
+      <div class="table-wrap device-table"><table>
+        <thead><tr><th>{{deviceSynthetic ? 'Última ejecución LAB' : 'UUID de instalación'}}</th><th>Origen</th><th>Aplicación</th><th>Estado</th><th>Acreditación</th><th>Vínculos activos</th><th *ngIf="deviceSynthetic">Autorizaciones de emisión consumidas</th><th>Actualización</th><th>Detalle</th></tr></thead>
+        <tbody><tr *ngFor="let d of deviceRows">
+          <td>{{d.id}}</td><td>{{deviceLabel(d.kind)}} · {{d.platform}}</td><td>{{d.application}}</td><td>{{deviceLabel(d.status)}}</td>
+          <td>{{accreditationLabel(d.accreditation)}}</td><td>{{d.activeVerifierLinks}}</td><td *ngIf="deviceSynthetic">{{d.consumedLabAuthorizations}}</td>
+          <td>{{d.updatedAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</td><td><button class="secondary" (click)="selectDevice(d)" [disabled]="busy">Ver ficha</button></td>
+        </tr></tbody>
+      </table></div>
+      <p class="hint" *ngIf="deviceLoaded && !deviceRows.length">No hay dispositivos para este filtro.</p>
+      <button class="secondary" (click)="loadDevices(devicePage-1)" [disabled]="busy || devicePage===0">Anterior</button>
+      <span> Página {{devicePage+1}} </span>
+      <button class="secondary" (click)="loadDevices(devicePage+1)" [disabled]="busy || !deviceHasMore">Siguiente</button>
+      <dialog #deviceDialog class="device-detail device-dialog" *ngIf="selectedDevice as d" aria-labelledby="device-dialog-title" (cancel)="$event.preventDefault(); closeDevice()">
+        <div class="bar"><h2 id="device-dialog-title">Ficha de {{d.kind === 'ANDROID_LAB' ? 'registro Android LAB' : 'instalación'}}</h2><button class="secondary" (click)="closeDevice()">Cerrar ficha</button></div>
+        <dl class="device-facts">
+          <div><dt>{{d.kind === 'ANDROID_LAB' ? 'UUID de última ejecución' : 'UUID de instalación'}}</dt><dd>{{d.id}}</dd></div>
+          <div><dt>Origen</dt><dd>{{deviceLabel(d.kind)}}</dd></div>
+          <div><dt>{{d.kind === 'ANDROID_LAB' ? 'DNI sintético LAB' : 'DNI del titular'}}</dt><dd>{{d.maskedDocument || 'Sin documento acreditado registrado'}}</dd></div>
+          <div><dt>Aplicación y plataforma</dt><dd>{{d.application}} · {{d.platform}}</dd></div>
+          <div><dt>Estado del registro</dt><dd>{{deviceLabel(d.status)}}</dd></div>
+          <div><dt>Acreditación</dt><dd>{{accreditationLabel(d.accreditation)}}</dd></div>
+          <div><dt>Nivel de evidencia</dt><dd>{{deviceLabel(d.assurance)}}</dd></div>
+          <div><dt>Vínculos activos de verificador</dt><dd>{{d.activeVerifierLinks}}</dd></div>
+          <div *ngIf="d.kind === 'ANDROID_LAB'"><dt>Autorizaciones de emisión consumidas en la última ejecución</dt><dd>{{d.consumedLabAuthorizations}}</dd></div>
+          <div><dt>Fecha de registro</dt><dd>{{d.createdAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</dd></div>
+          <div><dt>Última actualización</dt><dd>{{d.updatedAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</dd></div>
+        </dl>
+        <p class="hint">Fechas en hora de Perú. Solo se muestra el DNI enmascarado; no se exponen claves ni identificadores físicos.</p>
+        <p class="hint" *ngIf="d.kind !== 'INSTITUTIONAL'">Registro sintético de pruebas: no equivale a acreditación ID Perú ni autoriza a verificar credenciales institucionales.</p>
+        <ng-container *ngIf="d.kind === 'ANDROID_LAB'">
+          <h3>Historial de autorizaciones de emisión LAB</h3>
+          <p class="hint">Eventos registrados para la misma clave de instalación, incluso si cambió el UUID de ejecución. Consumido no significa vigente.</p>
+          <p *ngIf="selectedLabHistoryLoading" class="hint">Consultando historial…</p>
+          <p *ngIf="selectedLabHistoryError" class="message error">No se pudo consultar el historial. Vuelve a abrir la ficha.</p>
+          <ng-container *ngIf="selectedLabHistory as history">
+            <div *ngIf="history.items.length" class="table-wrap"><table><thead><tr><th>Ejecución LAB</th><th>Formato</th><th>Registro</th><th>Autorización</th><th>Consumo</th></tr></thead><tbody>
+              <tr *ngFor="let e of history.items"><td>{{e.runId}}</td><td>{{e.format}}</td><td>{{e.createdAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</td><td>{{e.authorizedAt ? (e.authorizedAt | date:'dd/MM/yyyy HH:mm':'-0500') : '—'}}</td><td>{{e.consumedAt ? (e.consumedAt | date:'dd/MM/yyyy HH:mm':'-0500') : 'No consumida'}}</td></tr>
+            </tbody></table></div>
+            <p *ngIf="!history.items.length" class="hint">No hay autorizaciones de emisión para esta clave de instalación.</p>
+            <p *ngIf="history.hasMore" class="hint">Se muestran únicamente los 100 eventos más recientes.</p>
+          </ng-container>
+        </ng-container>
+        <ng-container *ngIf="d.kind === 'INSTITUTIONAL'">
+          <h3>Solicitudes administrativas relacionadas</h3>
+          <p class="hint">Solo solicitudes consultadas con referencia explícita a esta instalación; no es un historial de auditoría exhaustivo.</p>
+          <div class="table-wrap" *ngIf="deviceRequests.length"><table><thead><tr><th>Acción</th><th>Estado</th><th>Solicitud</th><th>Decisión</th></tr></thead><tbody>
+            <tr *ngFor="let r of deviceRequests"><td>{{deviceLabel(r.action)}}</td><td>{{deviceLabel(r.status)}}</td><td>{{r.requestedAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</td><td>{{r.decidedAt | date:'dd/MM/yyyy HH:mm':'-0500'}}</td></tr>
+          </tbody></table></div>
+          <p class="hint" *ngIf="!deviceRequests.length">No hay solicitudes con referencia explícita en la bandeja consultada.</p>
+        </ng-container>
+      </dialog>
+    </section>
+
+    <div class="columns" *ngIf="canRegister() && show('devices')">
+      <section class="panel">
+        <h2>Solicitar vinculación de dispositivo</h2>
+        <p class="hint">Solo se aplicará si el permiso permanece vigente y la instalación tiene acreditación ID Perú válida.</p>
+        <label>Verificador
+          <select [(ngModel)]="deviceLink.grantId" [disabled]="busy">
+            <option value="">Seleccionar verificador</option>
+            <option *ngFor="let g of grants" [value]="g.id" [disabled]="g.status !== 'ACTIVE'">
+              {{g.institutionalCode}} · {{g.id.slice(0,8)}} · {{g.status}}
+            </option>
+          </select>
+        </label>
+        <label>Instalación (UUID)<input [(ngModel)]="deviceLink.installationId" maxlength="36" autocomplete="off"></label>
+        <button (click)="linkInstallation()" [disabled]="busy || !deviceLink.grantId || !deviceLink.installationId">
+          Registrar solicitud de vinculación
+        </button>
+      </section>
+      <section class="panel">
+        <h2>Revocar vínculo institucional del verificador</h2>
+        <p class="hint">Inhabilita la función de verificador sin revocar la billetera personal.</p>
+        <label>Verificador
+          <select [(ngModel)]="institutionalRevoke.grantId" [disabled]="busy">
+            <option value="">Seleccionar verificador</option>
+            <option *ngFor="let g of grants" [value]="g.id" [disabled]="g.status !== 'ACTIVE'">{{g.institutionalCode}} · {{g.id.slice(0,8)}}</option>
+          </select>
+        </label>
+        <label>Instalación (UUID)<input [(ngModel)]="institutionalRevoke.installationId" maxlength="36" autocomplete="off"></label>
+        <label>Motivo<input [(ngModel)]="institutionalRevoke.reason" maxlength="300" autocomplete="off"></label>
+        <button (click)="revokeInstitutionalInstallation()" [disabled]="busy || !institutionalRevoke.grantId || !institutionalRevoke.installationId || !institutionalRevoke.reason.trim()">
+          Registrar revocación institucional
+        </button>
+      </section>
+      <section class="panel" *ngIf="superAdmin()">
+        <h2>Solicitar revocación global de instalación</h2>
+        <p class="hint">La revocación de enrolamiento, acreditación y permisos se ejecuta únicamente cuando se aprueba.</p>
+        <label>Instalación (UUID)<input [(ngModel)]="installationRevoke.id" maxlength="36" autocomplete="off"></label>
+        <label>Motivo de revocación<input [(ngModel)]="installationRevoke.reason" maxlength="300" autocomplete="off"></label>
+        <button (click)="revokeInstallation()" [disabled]="busy || !installationRevoke.id || !installationRevoke.reason.trim()">
+          Registrar solicitud de revocación
+        </button>
+      </section>
+    </div>
+
+    <section class="panel" *ngIf="superAdmin() && show('operators')">
+      <h2>Operadores MTC y acumulación de roles</h2>
+      <p class="hint">SUPER_ADMIN puede administrar operadores. Registro y Aprobación son roles independientes y asignables a una misma persona.</p>
+      <label>Identificador del usuario Cognito (subject)
+        <input [(ngModel)]="newOperator.subject" autocomplete="off" maxlength="255" placeholder="sub del usuario institucional">
+      </label>
+      <div class="role-choices">
+        <label><input type="checkbox" [(ngModel)]="newOperator.superAdmin"> SUPER_ADMIN</label>
+        <label><input type="checkbox" [(ngModel)]="newOperator.registrador"> MESA_PARTES_REGISTRADOR</label>
+        <label><input type="checkbox" [(ngModel)]="newOperator.aprobador"> MESA_PARTES_APROBADOR</label>
+        <label><input type="checkbox" [(ngModel)]="newOperator.governance"> GOVERNANCE_ADMIN</label>
+      </div>
+      <button (click)="createOperator()" [disabled]="busy || !newOperator.subject.trim()">Crear operador MTC</button>
+      <div class="table-wrap"><table><thead><tr><th>Operador</th><th>Estado</th><th>SUPER_ADMIN</th><th>REGISTRADOR</th><th>APROBADOR</th><th>GOBERNANZA</th><th>Acción</th></tr></thead>
+        <tbody><tr *ngFor="let op of operators">
+          <td>{{op.subject}}</td><td>{{op.status}}</td>
+          <td><input type="checkbox" [(ngModel)]="pendingRoles[op.id].superAdmin" [disabled]="busy"></td>
+          <td><input type="checkbox" [(ngModel)]="pendingRoles[op.id].registrador" [disabled]="busy"></td>
+          <td><input type="checkbox" [(ngModel)]="pendingRoles[op.id].aprobador" [disabled]="busy"></td>
+          <td><input type="checkbox" [(ngModel)]="pendingRoles[op.id].governance" [disabled]="busy"></td>
+          <td><button class="secondary" (click)="saveRoles(op)" [disabled]="busy">Guardar roles</button></td>
+        </tr></tbody>
+      </table></div>
+    </section>
+
+        <footer>Los cambios efectivos requieren aprobación auditada.</footer>
+      </div>
+    </div>
+  </ng-container>
+</main>
