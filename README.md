@@ -73,3 +73,19 @@ RC121 no modifica el portal Angular. No requiere esquema, tablas ni columnas pro
 ## RC140 — configuracion para Infraestructura
 
 Candidato selectivo 0.7.0 sobre Provider RC127 + gobernanza RC138/139. No desplegar hasta aprobacion de promocion. El repositorio y destino Git institucional deben acordarse; no crear repositorios ni publicar por este script. CI: `npm ci` con lockfile (en CI autorizado), `npm run build -- --progress=false`; publicar exclusivamente `dist/mtc-wallet-governance/browser/`, no build:lab ni npm start. Comprobar que `mtc-runtime-config.json` se suministra en runtime con issuer, clientId publico, apiBase y authOrigin institucionales QA (HTTPS; dominio OAuth permitido segun contrato existente). Ningun secreto en SPA. No usar proxy.lab.json, auth LAB, perfiles locales, certificados LAB ni valores de prueba. Revisar CSP, CORS, redirects/callbacks/logout autorizados, HTTPS y acceso exclusivo MTC. No crear nuevos clientes/hostnames si ya existe un recurso aprobado. No se crea BD propia; Provider V12/V13. Conservar interfaz Mesa de Partes. Probar dos operadores distintos, uno autor y otro SUPER_ADMIN revisor; verificar que aprobar no publica. Los agregados Certify/Verify siguen no integrados. La compilacion local no equivale a aceptacion Cognito ni E2E Playwright real.
+
+### Infraestructura — RC149: identidad de artefacto y publicación candidata
+
+Versión declarada en las fuentes: **0.7.0**. Rama candidata propuesta `release/rc149`; no constituye autorización de despliegue. No se incrementa la versión en esta preparación; identificar cada artefacto por SHA de commit y digest, no reutilizar una etiqueta mutable. No existe AWS QA; los apartados históricos se interpretan exclusivamente como antecedentes de laboratorio. Para AWS Producción, `MTC_DEPLOYMENT_PROFILE=PRD` (obligatorio para los servicios Spring y el entrypoint de Gobernanza; no es variable de compilación de Wallet).
+
+Compilar desde el checkout limpio de este componente en CI autorizado. `APPROVED_COMMIT` debe contener el SHA completo del manifiesto aprobado (no se configura como identidad de runtime). La salida debe ser nueva; verificar la ruta efectiva del artefacto y mantener parámetros de firma y dependencias aprobados.
+
+```bash
+python3 tools/mtc_build.py --release RC149 \
+  --expected-revision "$APPROVED_COMMIT" \
+  --artifact "dist/mtc-wallet-governance/browser" -- npm run build
+```
+
+Verificar `MTC_BUILD_IDENTITY` cuando corresponda, estado COMMITTED, versión, revisión y digest. No publicar artefactos sin verificación; un PASS de identidad no equivale a salud de dependencias ni aceptación funcional. No crear nuevas etiquetas Git ni ejecutar estos comandos por el solo hecho de publicar una rama candidata.
+
+Conservar `mtc-runtime-config.json` con issuer, clientId público, apiBase y authOrigin del único AWS Producción; no poner secretos en la SPA. Ejecutar `sh tools/mtc_log_start.sh RUTA_REAL/mtc-build-identity.properties COMANDO_SERVIDOR ARGUMENTOS` como entrada del contenedor tras configurar `MTC_DEPLOYMENT_PROFILE=PRD`; adaptar RUTA_REAL y COMANDO_SERVIDOR al Dockerfile/manifiesto real. La integración con la imagen real debe confirmarse antes de desplegar. No usar `build:lab`, proxy LAB ni auth sintética. Sin BD propia ni nuevas variables de runtime de la SPA.

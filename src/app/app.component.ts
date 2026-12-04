@@ -1,4 +1,5 @@
 import {GovernanceComponent} from './governance.component';
+import {mtcBuildIdentity} from './mtc-build-identity';
 import {CommonModule} from '@angular/common';
 import {Component, OnInit, OnDestroy, NgZone, inject, ViewChild, ElementRef} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -14,6 +15,7 @@ type PortalSection = 'overview' | 'requests' | 'grants' | 'newGrant' | 'imports'
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit, OnDestroy {
+  readonly buildIdentity = mtcBuildIdentity;
   api = inject(PortalApi);
   operator: Operator | null = null;
   entities: Entity[] = [];

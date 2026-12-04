@@ -1,5 +1,5 @@
 <header>
-  <div><strong>BILLETERA DIGITAL MTC</strong><small>Gobernanza y verificadores · v0.7.0</small></div>
+  <div><strong>BILLETERA DIGITAL MTC</strong><small>Gobernanza y verificadores · v{{buildIdentity.version || "0.7.0"}}<br>{{buildIdentity.status === "COMMITTED" ? buildIdentity.release + " · " + buildIdentity.revision : "Build sin identidad de release verificada"}}</small></div>
   <span>{{api.lab ? "LAB LOCAL · Datos sintéticos" : "Solo personal MTC"}}</span>
 </header>
 <main [class.authenticated]="api.loggedIn() && operator">
