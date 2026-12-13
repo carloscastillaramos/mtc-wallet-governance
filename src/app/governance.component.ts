@@ -1,3 +1,4 @@
+import {CredentialEventsComponent} from './credential-events.component';
 import {GovernanceRequestsComponent} from './governance-requests.component';
 import {CommonModule} from '@angular/common';
 import {Component, OnInit, OnDestroy, inject} from '@angular/core';
@@ -5,11 +6,12 @@ import {FormsModule} from '@angular/forms';
 import {HttpErrorResponse} from '@angular/common/http';
 import {PortalApi} from './portal-api';
 import {GovernanceProfile, GovernanceView, GovernanceDraft, Rule, validRules} from './governance-model';
-@Component({selector:'mtc-governance',standalone:true,imports:[CommonModule,FormsModule,GovernanceRequestsComponent],templateUrl:'./governance.component.html'})
+@Component({selector:'mtc-governance',standalone:true,imports:[CommonModule,FormsModule,GovernanceRequestsComponent,CredentialEventsComponent],templateUrl:'./governance.component.html'})
 export class GovernanceComponent implements OnInit,OnDestroy {
   private api=inject(PortalApi);
   private alive=true;
   showPolicies=false;
+  showCredentialEvents=false;
   profiles: GovernanceProfile[]=[];
   selected=''; view: GovernanceView|null=null; history: GovernanceDraft[]=[]; hasMore=false;
   rules: Record<string,Rule>={}; reason=''; busy=false; error=''; info=''; historical: GovernanceDraft|null=null;

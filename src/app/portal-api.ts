@@ -9,6 +9,8 @@ import * as labAuth from './lab-auth';
 import {PortalSessionStorage, labExpiry} from './session-storage';
 import {OAuthService} from 'angular-oauth2-oidc';
 
+export interface CredentialEventAudit {eventReference:string;entityCode:string;credentialType:string;recordVersion:number;previousStatus:string;newStatus:string;currentStatus:string;outcome:string;receivedAt:string;processedAt:string|null;queuedNotifications:number;sentNotifications:number;failedNotifications:number;notificationAttempts:number;reconciliationFailures:number;lastReconciledAt:string|null;}
+export interface CredentialEventAuditPage {items:CredentialEventAudit[];hasMore:boolean;}
 export interface RuntimeConfig {issuer: string; clientId: string; apiBase: string; authOrigin: string;}
 export interface Entity {id: string; code: string; name: string;}
 export interface Grant {id: string; institutionalCode: string; unit: string | null; status: string;
@@ -157,6 +159,7 @@ export class PortalApi {
   }
   private entityPath(code: string): string {return '/entities/' + encodeURIComponent(code);}
   me(): Promise<Operator> {return this.request(this.http.get<Operator>(this.api('/me'), {headers: this.headers()}));}
+  credentialEvents(page:number):Promise<CredentialEventAuditPage>{return this.request(this.http.get<CredentialEventAuditPage>(this.api('/governance/credential-events?page='+encodeURIComponent(page)),{headers:this.headers()}));}
   governanceProfiles(): Promise<GovernanceProfile[]> {return this.request(this.http.get<GovernanceProfile[]>(this.api('/governance/profiles'),{headers:this.headers()}));}
   governanceCurrent(id: string): Promise<GovernanceView> {return this.request(this.http.get<GovernanceView>(this.api('/governance/profiles/'+encodeURIComponent(id)),{headers:this.headers()}));}
   governanceHistory(id: string,before?: number): Promise<GovernanceDraft[]> {return this.request(this.http.get<GovernanceDraft[]>(this.api('/governance/profiles/'+encodeURIComponent(id)+'/history'+(before===undefined?'':'?before='+encodeURIComponent(before))),{headers:this.headers()}));}

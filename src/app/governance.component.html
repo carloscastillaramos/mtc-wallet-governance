@@ -34,3 +34,6 @@
 
 <button type="button" class="secondary" (click)="showPolicies=!showPolicies">{{showPolicies?'Cerrar políticas por entidad':'Abrir políticas por entidad'}}</button>
 <mtc-governance-requests *ngIf="showPolicies"></mtc-governance-requests>
+
+<button type="button" class="secondary" (click)="showCredentialEvents=!showCredentialEvents">{{showCredentialEvents?'Cerrar eventos de credenciales':'Abrir eventos de credenciales'}}</button>
+<mtc-credential-events *ngIf="showCredentialEvents"></mtc-credential-events>
